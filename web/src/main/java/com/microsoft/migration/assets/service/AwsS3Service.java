@@ -67,6 +67,7 @@ public class AwsS3Service implements StorageService {
     @Override
     public void uploadObject(MultipartFile file) throws IOException {
         String key = generateKey(file.getOriginalFilename());
+        
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)
@@ -92,7 +93,7 @@ public class AwsS3Service implements StorageService {
         metadata.setSize(file.getSize());
         metadata.setS3Key(key);
         metadata.setS3Url(generateUrl(key));
-
+        
         imageMetadataRepository.save(metadata);
     }
 

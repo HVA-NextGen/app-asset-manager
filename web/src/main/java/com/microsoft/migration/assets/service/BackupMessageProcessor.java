@@ -46,7 +46,7 @@ public class BackupMessageProcessor {
                 // Reject the message and requeue it
                 channel.basicNack(deliveryTag, false, true);
                 log.warn("[BACKUP] Message requeued: {}", message.getKey());
-            } catch (IOException  ackEx) {
+            } catch (IOException ackEx) {
                 log.error("[BACKUP] Error handling RabbitMQ acknowledgment: {}", message.getKey(), ackEx);
             }
         }
