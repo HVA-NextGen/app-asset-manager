@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # JDK 8 for the legacy baseline, JDK 21 for the target (last one is the default).
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: |
