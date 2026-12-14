@@ -1,0 +1,78 @@
+name: Factory CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # This name is the required status check in the organization ruleset.
+    name: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect the Java version from pom.xml
+        id: java
+        run: |
+          v=$(sed -n 's:.*<java.version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</java.version>.*:\1:p' pom.xml | head -n1)
+          if [ -z "$v" ]; then
+            v=$(sed -n 's:.*<maven.compiler.release>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</maven.compiler.release>.*:\1:p' pom.xml | head -n1)
+          fi
+          v=${v:-8}; v=${v#1.}
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "### Building with Java $v" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
+          cache: maven
+
+      - name: Build and test
+        env:
+          SKIP_TESTS: ${{ vars.FACTORY_BASELINE_SKIP_TESTS }}
+        run: |
+          if [ -f mvnw ]; then chmod +x mvnw; MVN=./mvnw; else MVN=mvn; fi
+          if [ "$SKIP_TESTS" = "true" ]; then
+            echo "> **Baseline mode:** tests are skipped (repository variable FACTORY_BASELINE_SKIP_TESTS=true). The safety-net slice removes this." >> "$GITHUB_STEP_SUMMARY"
+            $MVN -B -ntp verify -DskipTests
+          else
+            $MVN -B -ntp verify
+          fi
+
+      - name: Test summary
+        if: always()
+        run: |
+          files=$(find . -path '*/target/surefire-reports/TEST-*.xml' 2>/dev/null || true)
+          if [ -z "$files" ]; then echo "No test reports found." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          total=0; failed=0; errors=0; skipped=0
+          for f in $files; do
+            line=$(grep -m1 -o '<testsuite[^>]*>' "$f" || true)
+            t=$(printf '%s' "$line" | sed -n 's/.* tests="\([0-9]*\)".*/\1/p'); total=$((total + ${t:-0}))
+            x=$(printf '%s' "$line" | sed -n 's/.* failures="\([0-9]*\)".*/\1/p'); failed=$((failed + ${x:-0}))
+            e=$(printf '%s' "$line" | sed -n 's/.* errors="\([0-9]*\)".*/\1/p'); errors=$((errors + ${e:-0}))
+            s=$(printf '%s' "$line" | sed -n 's/.* skipped="\([0-9]*\)".*/\1/p'); skipped=$((skipped + ${s:-0}))
+          done
+          {
+            echo "| Tests | Failures | Errors | Skipped |"
+            echo "|---|---|---|---|"
+            echo "| $total | $failed | $errors | $skipped |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: "**/target/surefire-reports/*.xml"
+          if-no-files-found: ignore

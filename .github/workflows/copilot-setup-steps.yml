@@ -1,0 +1,43 @@
+# Prepares the Copilot cloud agent environment for this Java repository.
+# Applies when agent sessions run on GitHub Actions (organization setting).
+name: "Copilot Setup Steps"
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+jobs:
+  # The job MUST be called copilot-setup-steps.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # JDK 8 for the legacy baseline, JDK 21 for the target (last one is the default).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            21
+          cache: maven
+
+      - name: Warm the Maven cache
+        run: |
+          if [ -f mvnw ]; then
+            chmod +x mvnw
+            ./mvnw -B -ntp -q -DskipTests dependency:go-offline || echo "Dependency prefetch incomplete – the agent will download the rest."
+          fi
+
+      - name: Pre-pull container images for integration tests
+        run: |
+          docker pull postgres:16 || true
+          docker pull rabbitmq:3-management || true
