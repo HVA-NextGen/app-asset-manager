@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # JDK 8 for the legacy baseline, JDK 21 for the target (last one is the default).
       - uses: actions/setup-java@v4
